@@ -77,6 +77,7 @@ function Dashboard() {
     );
 
     const [loginLoading, setLoginLoading] = useState(false);
+    const [authError, setAuthError] = useState("");
     const [starredProjects, setStarredProjects] = useState([]);
     const [activeSession, setActiveSession] = useState("projects");
     const [loading, setLoading] = useState(false);
@@ -91,6 +92,7 @@ function Dashboard() {
 
     const handleLogin = async () => {
         try {
+            setAuthError("");
             setLoginLoading(true);
 
             const result = await signInWithPopup(
@@ -105,7 +107,8 @@ function Dashboard() {
                 dispatch(setUserData(data));
             }
         } catch (error) {
-            console.log("LOGIN ERROR:", error);
+            console.error("LOGIN ERROR:", error);
+            setAuthError(typeof error === "string" ? error : error?.message || "Login failed. Check server connection.");
         } finally {
             setLoginLoading(false);
         }
@@ -320,6 +323,11 @@ function Dashboard() {
                                     : "Sign in with Google"}
                             </span>
                         </button>
+                        {authError && (
+                            <div className="w-full rounded-lg bg-red-500/10 border border-red-500/20 p-3 text-xs text-red-500 text-left">
+                                {authError}
+                            </div>
+                        )}
 
                         <p className="text-xs leading-relaxed text-slate-400 dark:text-slate-600">
                             By continuing, you agree to our Terms of Service and Privacy Policy.

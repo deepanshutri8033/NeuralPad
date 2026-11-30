@@ -1,0 +1,15 @@
+{
+  "name": "neuralpad",
+  "version": "1.0.0",
+  "private": true,
+  "description": "NeuralPad monorepo scripts",
+  "scripts": {
+    "start": "run-all.bat",
+    "dev:gateway": "npm --prefix backend/gateway run dev",
+    "dev:auth": "npm --prefix backend/services/auth run dev",
+    "dev:project": "npm --prefix backend/services/project run dev",
+    "dev:file": "npm --prefix backend/services/file run dev",
+    "dev:ai": "npm --prefix backend/services/ai run dev",
+    "dev:frontend": "npm --prefix frontend run dev"
+  }
+}

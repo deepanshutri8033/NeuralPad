@@ -52,7 +52,7 @@ export const createRootFolder = async (req, res) => {
 
 export const createFolder = async (req, res) => {
     try {
-        const { projectId, name, parentId } = req.body;
+        const { projectId, name, parentId = null } = req.body;
         const userId = req.headers["x-user-id"];
 
         if (!userId) {
@@ -61,16 +61,16 @@ export const createFolder = async (req, res) => {
             });
         }
 
-        if (!projectId || !name || !parentId) {
+        if (!projectId || !name) {
             return res.status(400).json({
-                message: "ProjectId, parentId and name is required"
+                message: "ProjectId and name are required"
             });
         }
 
         const exist = await File.findOne({
             name,
             projectId,
-            parentId,
+            parentId: parentId || null,
             isDeleted: false
         });
 
@@ -85,7 +85,7 @@ export const createFolder = async (req, res) => {
             name,
             projectId,
             type: "folder",
-            parentId
+            parentId: parentId || null
         });
 
         return res.status(201).json(folder);
@@ -105,7 +105,7 @@ export const createFile = async (req, res) => {
         const {
             projectId,
             name,
-            parentId,
+            parentId = null,
             content = "",
             language = "plaintext"
         } = req.body;
@@ -118,16 +118,16 @@ export const createFile = async (req, res) => {
             });
         }
 
-        if (!projectId || !name || !parentId) {
+        if (!projectId || !name) {
             return res.status(400).json({
-                message: "ProjectId, parentId and name is required"
+                message: "ProjectId and name are required"
             });
         }
 
         const exist = await File.findOne({
             name,
             projectId,
-            parentId,
+            parentId: parentId || null,
             isDeleted: false
         });
 
@@ -150,7 +150,7 @@ export const createFile = async (req, res) => {
             content,
             extension,
             size: content.length,
-            parentId
+            parentId: parentId || null
         });
 
         return res.status(201).json(file);
@@ -245,6 +245,32 @@ export const deleteFile = async (req, res) => {
             return res.status(404).json({
                 message: "File not found"
             });
+        }
+
+        // If a folder was deleted, cascade soft-delete to all descendants
+        if (file.type === "folder") {
+            const deleteDescendants = async (parentId) => {
+                const children = await File.find({
+                    parentId,
+                    owner: userId,
+                    isDeleted: false
+                });
+
+                if (children.length > 0) {
+                    await File.updateMany(
+                        { parentId, owner: userId, isDeleted: false },
+                        { isDeleted: true }
+                    );
+
+                    for (const child of children) {
+                        if (child.type === "folder") {
+                            await deleteDescendants(child._id);
+                        }
+                    }
+                }
+            };
+
+            await deleteDescendants(file._id);
         }
 
         return res.status(200).json(file);

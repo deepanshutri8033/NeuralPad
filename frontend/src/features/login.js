@@ -5,7 +5,7 @@ export const login = async (token) => {
         const data = await api.post("/api/auth/login", { token })
         return data.data
     } catch (error) {
-        console.log(error)
-        return null
+        console.error("Auth API error:", error?.response?.data || error.message);
+        throw error?.response?.data?.message || error;
     }
 }

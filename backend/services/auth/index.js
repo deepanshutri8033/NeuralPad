@@ -21,7 +21,15 @@ app.get("/", (req, res) => {
     });
 });
 
-app.listen(port, () => {
-    connectDb();
-    console.log(`auth started at ${port}`);
-});
+const startServer = async () => {
+    try {
+        await connectDb();
+        app.listen(port, () => {
+            console.log(`auth started at ${port}`);
+        });
+    } catch (error) {
+        console.error("Auth Service failed to start:", error);
+    }
+};
+
+startServer();

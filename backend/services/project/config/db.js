@@ -1,9 +1,11 @@
-import mongoose from "mongoose"
-export const connectDb=async()=>{
+import mongoose from "mongoose";
+
+export const connectDb = async () => {
     try {
         await mongoose.connect(process.env.MONGODB_URI);
-        console.log("db conncted")
+        console.log("Project Service MongoDB connected");
     } catch (error) {
-        console.log(error)
+        console.error("Project Service MongoDB connection error:", error.message);
+        throw error;
     }
-}
+};
