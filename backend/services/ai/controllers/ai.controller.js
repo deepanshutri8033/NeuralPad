@@ -21,11 +21,12 @@ const sendEvent = (res, type, data) => {
         return false;
     }
     try {
+        console.log(`[AI SSE] -> event: ${type}`, JSON.stringify(data || {}))
         res.write(`event: ${type}\n`)
         res.write(`data: ${JSON.stringify(data || {})}\n\n`)
         return true
     } catch (err) {
-        console.log(`SSE error: ${err}`)
+        console.log(`[AI SSE] write error: ${err}`)
         return false;
     }
 }
@@ -36,6 +37,7 @@ export const chat = async (req, res) => {
     try {
         const { projectId, message, history = [] } = req.body;
         const userId = req.headers["x-user-id"]
+        console.log(`[AI Chat] Request received -> projectId=${projectId}, userId=${userId}, message="${message}"`)
 
         if (!projectId) {
             return res.status(400).json({

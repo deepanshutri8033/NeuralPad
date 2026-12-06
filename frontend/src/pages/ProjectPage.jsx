@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useParams } from "react-router-dom";
 import { Save, X } from "lucide-react";
@@ -13,51 +13,8 @@ import AiChat from "../components/AiChat";
 import FileBadge from "../components/FileBadge";
 
 import { getProjectById } from "../features/project";
-import { getFile, updateFile, getTree, createFile } from "../features/file";
+import { getFile, updateFile, getTree } from "../features/file";
 import { setCurrentProject } from "../redux/projectSlice";
-
-const DEFAULT_HTML_CONTENT = `<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Simple HTML Page</title>
-
-    <style>
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
-        body {
-            font-family: Arial, sans-serif;
-            background: #fafafa;
-            color: #222;
-            padding: 30px;
-        }
-
-        h1 {
-            color: #0284c7;
-            margin-bottom: 12px;
-        }
-
-        .card {
-            background: white;
-            padding: 20px;
-            border-radius: 12px;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
-            max-width: 500px;
-        }
-    </style>
-</head>
-<body>
-    <div class="card">
-        <h1>Welcome to NeuralPad</h1>
-        <p>Start editing this file to see live changes instantly!</p>
-    </div>
-</body>
-</html>`;
 
 function ProjectPage() {
     const { id } = useParams();
@@ -77,9 +34,37 @@ function ProjectPage() {
 
     const [saving, setSaving] = useState(false);
     const [saveStatus, setSaveStatus] = useState("");
+    const [treeRefreshKey, setTreeRefreshKey] = useState(0);
+    const seededProjectRef = useRef(null);
+    const openTabsRef = useRef([]);
 
     // Current active file object
     const activeFile = openTabs.find((tab) => tab._id === activeTabId) || null;
+
+    useEffect(() => {
+        openTabsRef.current = openTabs;
+    }, [openTabs]);
+
+    const handleSelectFile = useCallback(async (file) => {
+        setSaveStatus("");
+
+        // Check if tab already opened
+        const existing = openTabsRef.current.find((tab) => tab._id === file._id);
+        if (existing) {
+            setActiveTabId(file._id);
+            return;
+        }
+
+        // Fetch full content
+        const data = await getFile(file._id);
+        const selected = data?.file || data || file;
+
+        setOpenTabs((prev) => {
+            if (prev.some((tab) => tab._id === selected._id)) return prev;
+            return [...prev, selected];
+        });
+        setActiveTabId(selected._id);
+    }, []);
 
     // Load Project details
     useEffect(() => {
@@ -112,85 +97,42 @@ function ProjectPage() {
         };
     }, [id, currentProject?._id, dispatch]);
 
-    // Initialize default starter files if project is empty, or open first file
+    // Load existing first file if project already has files (keep newly created projects empty)
     useEffect(() => {
-        if (!id) return;
+        if (!id || seededProjectRef.current === id) return;
+        let cancelled = false;
 
-        const checkAndSeedFiles = async () => {
+        const loadInitialFile = async () => {
             const data = await getTree(id);
+            if (cancelled || !data) return;
+
+            seededProjectRef.current = id;
             const tree = Array.isArray(data) ? data : data?.tree || [];
+            if (tree.length === 0) return;
 
-            if (tree.length === 0) {
-                // Seed starter files matching the tutorial screenshot
-                const htmlFile = await createFile({
-                    projectId: id,
-                    name: "index.html",
-                    parentId: null,
-                    language: "html",
-                    content: DEFAULT_HTML_CONTENT
-                });
-
-                const cssFile = await createFile({
-                    projectId: id,
-                    name: "index.css",
-                    parentId: null,
-                    language: "css",
-                    content: "/* Custom Styles */\nbody {\n  margin: 0;\n  font-family: sans-serif;\n}"
-                });
-
-                const jsFile = await createFile({
-                    projectId: id,
-                    name: "server.js",
-                    parentId: null,
-                    language: "javascript",
-                    content: "// Server Script\nconsole.log('Server initialized');"
-                });
-
-                const seeded = [cssFile, htmlFile, jsFile].filter(Boolean);
-                if (seeded.length > 0) {
-                    setOpenTabs(seeded);
-                    setActiveTabId(htmlFile?._id || seeded[0]._id);
-                }
-            } else {
-                // Find first non-folder file to open
-                const findFirstFile = (nodes) => {
-                    for (const n of nodes) {
-                        if (n.type === "file") return n;
-                        if (n.children?.length) {
-                            const found = findFirstFile(n.children);
-                            if (found) return found;
-                        }
+            const findFirstFile = (nodes) => {
+                for (const n of nodes) {
+                    if (n.type === "file") return n;
+                    if (n.children?.length) {
+                        const found = findFirstFile(n.children);
+                        if (found) return found;
                     }
-                    return null;
-                };
-
-                const firstFile = findFirstFile(tree);
-                if (firstFile) {
-                    handleSelectFile(firstFile);
                 }
+                return null;
+            };
+
+            const firstFile = findFirstFile(tree);
+            if (firstFile && !cancelled) {
+                handleSelectFile(firstFile);
             }
         };
 
-        checkAndSeedFiles();
-    }, [id]);
+        loadInitialFile();
 
-    const handleSelectFile = async (file) => {
-        setSaveStatus("");
-
-        // Check if tab already opened
-        const existing = openTabs.find((tab) => tab._id === file._id);
-        if (existing) {
-            setActiveTabId(file._id);
-            return;
-        }
-
-        // Fetch full content
-        const data = await getFile(file._id);
-        const selected = data?.file || data || file;
-
-        setOpenTabs((prev) => [...prev, selected]);
-        setActiveTabId(selected._id);
-    };
+        return () => {
+            cancelled = true;
+        };
+    }, [id, handleSelectFile]);
 
     const handleCloseTab = (e, tabId) => {
         e?.stopPropagation();
@@ -221,10 +163,13 @@ function ProjectPage() {
         setSaveStatus("");
 
         try {
-            await updateFile(activeFile._id, {
+            const updated = await updateFile(activeFile._id, {
                 name: activeFile.name,
                 content: activeFile.content || ""
             });
+            if (!updated) {
+                throw new Error("Save failed");
+            }
             setSaveStatus("Saved");
             setTimeout(() => setSaveStatus(""), 2000);
         } catch (error) {
@@ -232,6 +177,31 @@ function ProjectPage() {
             setSaveStatus("Save failed");
         } finally {
             setSaving(false);
+        }
+    };
+
+    const handleAiFileMutation = ({ event, file, folder }) => {
+        console.log(`[Workspace] AI mutation (${event}):`, file || folder);
+        setTreeRefreshKey((prev) => prev + 1);
+
+        if (event === "file_created" && file?._id) {
+            setOpenTabs((prev) => {
+                if (prev.some((tab) => tab._id === file._id)) return prev;
+                return [...prev, file];
+            });
+            if (!activeTabId || file.name === "index.html") {
+                setActiveTabId(file._id);
+            }
+        } else if (event === "file_updated" && file?._id) {
+            setOpenTabs((prev) =>
+                prev.map((tab) =>
+                    tab._id === file._id
+                        ? { ...tab, name: file.name || tab.name, content: file.content ?? tab.content }
+                        : tab
+                )
+            );
+        } else if (event === "file_deleted" && file?._id) {
+            handleCloseTab(null, file._id);
         }
     };
 
@@ -273,6 +243,7 @@ function ProjectPage() {
                             selectedFile={activeFile}
                             onSelectFile={handleSelectFile}
                             onDeleteFile={(deletedId) => handleCloseTab(null, deletedId)}
+                            refreshKey={treeRefreshKey}
                         />
                     </div>
                 )}
@@ -353,7 +324,13 @@ function ProjectPage() {
                     {/* C. Monaco Editor or Sandboxed Preview */}
                     <div className="min-h-0 flex-1 overflow-hidden">
                         {viewMode === "preview" ? (
-                            <Preview content={activeFile?.content || ""} />
+                            <Preview
+                                projectId={id}
+                                openTabs={openTabs}
+                                activeFile={activeFile}
+                                refreshKey={treeRefreshKey}
+                                content={activeFile?.content || ""}
+                            />
                         ) : (
                             <Editor
                                 file={activeFile}
@@ -369,7 +346,13 @@ function ProjectPage() {
                 </main>
 
                 {/* 4. Right VertexAI Chat Panel */}
-                {showAi && <AiChat onClose={() => setShowAi(false)} projectId={id} />}
+                {showAi && (
+                    <AiChat
+                        onClose={() => setShowAi(false)}
+                        projectId={id}
+                        onFileMutation={handleAiFileMutation}
+                    />
+                )}
             </div>
         </div>
     );

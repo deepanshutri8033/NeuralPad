@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from "react";
-import { ChevronDown, ChevronRight, Folder as FolderIcon, RefreshCw, FilePlus, FolderPlus, Trash2, AlertTriangle, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { ChevronDown, ChevronRight, Folder as FolderIcon, RefreshCw, FilePlus, FolderPlus, Trash2, AlertTriangle } from "lucide-react";
 import { getTree, createFolder, createFile, deleteFile } from "../features/file";
 import FileBadge from "./FileBadge";
 
-function Explorer({ projectId, selectedFile, onSelectFile, onDeleteFile }) {
+function Explorer({ projectId, selectedFile, onSelectFile, onDeleteFile, refreshKey = 0 }) {
     const [tree, setTree] = useState([]);
     const [loading, setLoading] = useState(false);
     const [expanded, setExpanded] = useState({});
@@ -16,7 +16,7 @@ function Explorer({ projectId, selectedFile, onSelectFile, onDeleteFile }) {
     const [itemToDelete, setItemToDelete] = useState(null);
     const [deleting, setDeleting] = useState(false);
 
-    const loadTree = async () => {
+    const loadTree = useCallback(async () => {
         if (!projectId) return;
         setLoading(true);
         try {
@@ -33,11 +33,31 @@ function Explorer({ projectId, selectedFile, onSelectFile, onDeleteFile }) {
         } finally {
             setLoading(false);
         }
-    };
+    }, [projectId]);
 
     useEffect(() => {
-        loadTree();
-    }, [projectId]);
+        let cancelled = false;
+        const fetchTree = async () => {
+            if (!projectId) return;
+            try {
+                const data = await getTree(projectId);
+                if (cancelled) return;
+                if (Array.isArray(data)) {
+                    setTree(data);
+                } else if (Array.isArray(data?.tree)) {
+                    setTree(data.tree);
+                } else {
+                    setTree([]);
+                }
+            } catch (error) {
+                console.error("Load tree error:", error);
+            }
+        };
+        fetchTree();
+        return () => {
+            cancelled = true;
+        };
+    }, [projectId, refreshKey]);
 
     const toggleFolder = (id) => {
         setExpanded((prev) => ({

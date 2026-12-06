@@ -19,7 +19,7 @@ const compactTree = (items = []) => {
 
 export const fileTools = ({ projectId, userId }) => {
     const getTreeTool = tool(async () => {
-        console.log("ai tool- get_tree")
+        console.log(`[AI Tool] get_tree -> projectId=${projectId}`)
         const result = await getTree({ projectId, userId })
         const tree = compactTree(result)
         return JSON.stringify({
@@ -35,8 +35,8 @@ export const fileTools = ({ projectId, userId }) => {
             2. Do not repeatedly call get_tree.
             3. type="folder" means folder.
             4. type="file" means file.
-            5. Folder IDs are used as parentId.
-            6. NEVER call get_file with a folder ID.
+            5. Folder IDs are used as parentId (or null for root level if the tree is empty or creating at root).
+            6. NEVER call get_file with a folder ID, and NEVER use a file ID as parentId.
             7. Do not use terminal commands to inspect the project.
             8. Use the exact IDs returned by this tool.
             The tree contains:
@@ -49,17 +49,17 @@ export const fileTools = ({ projectId, userId }) => {
     )
 
     const getFileTool = tool(async ({ fileId }) => {
-        console.log("ai tool- get_file")
+        console.log(`[AI Tool] get_file -> fileId=${fileId}`)
         const file = await getFile({ fileId, userId })
         if (!file) {
-            console.log("File not found")
+            console.log(`[AI Tool] get_file -> File not found (${fileId})`)
             return JSON.stringify({
                 success: false,
                 error: "File not found",
             })
         }
         if (file.type !== "file") {
-            console.log("get_file blocked, id is a folder")
+            console.log(`[AI Tool] get_file blocked, id is a folder (${fileId})`)
             return JSON.stringify({
                 success: false,
                 error: "The provided ID belongs to a folder, not a file",
@@ -99,8 +99,9 @@ The response contains the complete file content.`,
         }
     )
 
-    const createFolderTool = tool(async ({ name, parentId }) => {
-        const folder = await createFolder({ projectId, parentId, name, userId })
+    const createFolderTool = tool(async ({ name, parentId = null }) => {
+        console.log(`[AI Tool] create_folder -> name=${name}, parentId=${parentId ?? "null"}`)
+        const folder = await createFolder({ projectId, parentId: parentId || null, name, userId })
         return JSON.stringify({
             success: true,
             operation: "folder_created",
@@ -118,21 +119,22 @@ The response contains the complete file content.`,
                 Create a new folder.
                 RULES:
                 1. Create parent folders first.
-                2. Use exact parentId from get_tree.
+                2. Use null for parentId at project root, or exact folder _id from get_tree/create_folder.
                 3. Never create duplicate folders.
                 4. A folder directly inside another folder must use that folder's ID as parentId.
                 5. After creation continue with the remaining files.
                 6. Do not call get_tree again just to verify the folder.`,
             schema: z.object({
                 name: z.string(),
-                parentId: z.string().nullable()
+                parentId: z.string().nullable().optional()
             })
         }
     )
 
 
-    const createFileTool = tool(async ({ name, parentId, content, language }) => {
-        const file = await createFile({ projectId, userId, name, parentId, content, language: language || "plaintext" })
+    const createFileTool = tool(async ({ name, parentId = null, content, language }) => {
+        console.log(`[AI Tool] create_file -> name=${name}, parentId=${parentId ?? "null"}`)
+        const file = await createFile({ projectId, userId, name, parentId: parentId || null, content, language: language || "plaintext" })
         return JSON.stringify({
             success: true,
             operation: "file_created",
@@ -153,7 +155,7 @@ The response contains the complete file content.`,
                 Create a NEW FILE.
                 RULES:
                 1. Use get_tree first when project structure is unknown.
-                2. Use exact folder ID as parentId.
+                2. Use null for parentId when creating at the project root (or exact folder _id if inside a folder). NEVER pass a file ID as parentId.
                 3. Never create duplicate files.
                 4. Send complete file content.
                 5. Create folders before files inside them.
@@ -165,7 +167,7 @@ The response contains the complete file content.`,
                 For a React/Vite project, create ALL required files`,
             schema: z.object({
                 name: z.string(),
-                parentId: z.string(),
+                parentId: z.string().nullable().optional(),
                 language: z.string().optional(),
                 content: z.string()
             })
@@ -174,6 +176,7 @@ The response contains the complete file content.`,
 
 
     const updateFileTool = tool(async ({ name, content, fileId }) => {
+        console.log(`[AI Tool] update_file -> name=${name}, fileId=${fileId}`)
         const file = await updateFile({ userId, name, content, fileId })
         return JSON.stringify({
             success: true,
@@ -209,7 +212,8 @@ The response contains the complete file content.`,
     )
 
     const deleteFileTool = tool(async ({ fileId }) => {
-        const result = await deleteFile({ userId, fileId })
+        console.log(`[AI Tool] delete_file -> fileId=${fileId}`)
+        await deleteFile({ userId, fileId })
         return JSON.stringify({
             success: true,
             operation: "file_deleted",

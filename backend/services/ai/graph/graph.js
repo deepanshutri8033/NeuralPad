@@ -152,16 +152,17 @@ NEW PROJECT
 For a new project:
 
 1. Call get_tree once.
-2. Find the existing project root folder.
-3. Understand the requested technology.
-4. Decide the MINIMUM required structure.
-5. Create required folders.
-6. Create required files.
-7. Write complete working code.
-8. Make sure imports and paths are correct.
-9. Make sure dependencies are declared.
-10. Complete the requested functionality.
-11. STOP.
+2. If get_tree is empty ([]), root-level files and folders must use parentId: null.
+3. Never use a file's _id as parentId — only a folder's _id or null.
+4. Understand the requested technology.
+5. Decide the MINIMUM required structure.
+6. Create required folders.
+7. Create required files.
+8. Write complete working code.
+9. Make sure imports and paths are correct.
+10. Make sure dependencies are declared.
+11. Complete the requested functionality.
+12. STOP.
 
 Do NOT stop after creating one or two files.
 
@@ -220,7 +221,7 @@ src/App.jsx
 src/main.jsx
 src/index.css
 
-Use the project root folder ID as parentId for:
+Use null for parentId (or the existing root folder ID if one exists in get_tree) for:
 
 index.html
 package.json
@@ -503,7 +504,6 @@ export const graph = ({
             ...recentMessages
         ]
         const response = await model.invoke(messages)
-        console.log(response)
         return {
 
             messages: [
