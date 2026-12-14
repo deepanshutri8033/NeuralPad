@@ -177,6 +177,10 @@ function Terminal({ projectId, userId, clearSignal = 0, copySignal = 0, syncSign
             terminal.write(data);
         });
 
+        socket.on("terminal:error", () => {
+            onStatusChangeRef.current?.("error");
+        });
+
         socket.on("terminal:fs_changed", () => {
             onFsChangeRef.current?.();
         });

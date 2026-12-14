@@ -100,14 +100,20 @@ const isIgnoredPath = (relPath) => {
 };
 
 const fileApiRequest = async (endpoint, userId, options = {}) => {
-    const response = await fetch(`${fileServiceUrl}${endpoint}`, {
-        ...options,
-        headers: {
-            "Content-Type": "application/json",
-            "x-user-id": String(userId),
-            ...(options.headers || {})
-        }
-    });
+    let response;
+    try {
+        response = await fetch(`${fileServiceUrl}${endpoint}`, {
+            ...options,
+            headers: {
+                "Content-Type": "application/json",
+                "x-user-id": String(userId),
+                ...(options.headers || {})
+            }
+        });
+    } catch (err) {
+        const code = err?.cause?.code || err.message;
+        throw new Error(`Cannot reach File Service (${fileServiceUrl}): ${code}`);
+    }
 
     const text = await response.text();
     let data = {};
@@ -430,6 +436,7 @@ io.on("connection", (socket) => {
         } catch (error) {
             console.error("Terminal init error:", error);
             send(socket, `\r\n\x1b[31m${error.message}\x1b[0m\r\n`);
+            socket.emit("terminal:error", { message: error.message });
         }
     });
 
