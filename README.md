@@ -22,6 +22,7 @@
 - 💻 **Monaco Code Editor**: Powered by the same editor engine as VS Code, with syntax highlighting, automatic indentation, multiple languages, and dark mode.
 - 📁 **Hierarchical File Explorer**: Create, rename, edit, and organize files and nested folders with an $O(N)$ linear in-memory tree builder.
 - 🤖 **LangGraph AI Coding Agent (SSE Streaming)**: Autonomous AI agent (`deepseek/deepseek-chat` via OpenRouter) with 6 Zod-validated filesystem tools that reads, creates, updates, and deletes project files while streaming real-time progress over Server-Sent Events (SSE).
+- 💻 **Interactive Real-Time Terminal**: Embedded `@xterm/xterm` terminal powered by `socket.io` and `node-pty` (`backend/services/terminal` on `:8005`) that syncs project files into an isolated workspace directory and runs a live shell (`powershell.exe` / `bash`).
 - 👁️ **Sandboxed Live Preview**: Multi-file live preview that inlines linked project CSS and JS into an isolated sandboxed `<iframe>` (`allow-scripts` without `allow-same-origin`) including unsaved editor changes.
 - 🔐 **Secure Google OAuth**: Client-side Firebase Google sign-in coupled with server-side Firebase Admin token validation.
 - ⚡ **Distributed Sessions & Caching**: Redis-backed centralized session management with automatic TTL expiration and cache-aside invalidation for project listings.
@@ -97,12 +98,13 @@ NeuralPad's AI Assistant (`backend/services/ai`) uses a **LangGraph ReAct-style 
 |---|---|
 | **Frontend** | React 19, Vite, Tailwind CSS v4, Redux Toolkit, React Router v7 |
 | **Code Editor** | `@monaco-editor/react` (VS Dark theme, auto-layout, multi-language) |
+| **Terminal** | `@xterm/xterm`, `@xterm/addon-fit`, `socket.io`, `socket.io-client`, `node-pty` |
 | **Icons & Animations**| Lucide React, Motion (`motion/react`) |
 | **AI Agent & Streaming**| LangGraph, LangChain, OpenRouter (`deepseek/deepseek-chat`), Zod, Server-Sent Events (SSE) |
 | **API Gateway** | Express 5, `express-http-proxy`, `cors`, `cookie-parser`, `morgan` |
 | **Microservices** | Express 5, Node.js (ES Modules) |
 | **Authentication** | Firebase Authentication (Client SDK) + Firebase Admin SDK (Backend) |
-| **Databases** | MongoDB Atlas (Mongoose 8/9), Redis (`ioredis`) |
+| **Databases** | MongoDB Atlas (Mongoose 9), Redis (`ioredis`) |
 | **DevOps / Container**| Docker, Docker Compose |
 
 ---
@@ -117,14 +119,15 @@ NeuralPad/
 │   │   ├── auth/        # Auth Service (:8001) - Firebase Admin & User models
 │   │   ├── project/     # Project Service (:8002) - Project CRUD & Redis caching
 │   │   ├── file/        # File Service (:8003) - Adjacency List files & tree builder
-│   │   └── ai/          # AI Service (:8004) - LangGraph agent, tools & SSE chat endpoint
+│   │   ├── ai/          # AI Service (:8004) - LangGraph agent, tools & SSE chat endpoint
+│   │   └── terminal/    # Terminal Service (:8005) - Socket.IO + node-pty workspace shell
 │   └── shared/          # Shared Redis client, docker-compose & local-server fallback
 ├── frontend/            # React 19 + Vite frontend
 │   ├── src/
-│   │   ├── components/  # Monaco Editor, Explorer, Folder, TopBar, BottomPanel, AiChat
+│   │   ├── components/  # ActivityBar, AiChat, BottomPanel, CreateProjectModel, Editor, Explorer, FileBadge, NavBar, Preview, ProjectCard, SideBar, Terminal, TopBar
 │   │   ├── pages/       # Dashboard and ProjectPage
 │   │   ├── redux/       # userSlice, projectSlice, store
-│   │   └── features/    # API integration calls
+│   │   └── features/    # API integration calls (login, logout, me, project, file)
 │   └── firebase.js      # Client Firebase configuration
 ├── AGENTS.md            # Machine-readable architecture context
 ├── run-all.bat          # Windows Batch launcher for all services
@@ -193,10 +196,19 @@ Create `.env` files in each respective directory (excluded from git):
   OPENROUTER_API_KEY=your_openrouter_api_key
   ```
 
+* **`backend/services/terminal/.env`**:
+  ```env
+  PORT=8005
+  MONGODB_URI=your_mongodb_terminal_connection_string
+  FILE_SERVICE_URL=http://localhost:8003
+  REDIS_URL=redis://localhost:6379
+  ```
+
 * **`frontend/.env`**:
   ```env
   VITE_FIREBASE_API_KEY=your_firebase_web_api_key
   VITE_SERVER_URL=http://localhost:8000
+  VITE_TERMINAL_SERVICE_URL=http://localhost:8005
   ```
 
 ### 4. Install Dependencies & Run
@@ -204,9 +216,11 @@ Create `.env` files in each respective directory (excluded from git):
 Start all services at once on Windows:
 ```powershell
 .\run-all.ps1
+# or via Batch / root npm script:
+npm start
 ```
 
-Or run each in a separate terminal:
+Or run individual services using root npm scripts (`npm run dev:gateway`, `dev:auth`, `dev:project`, `dev:file`, `dev:ai`, `dev:terminal`, `dev:frontend`) or in separate terminals:
 ```bash
 # Run Gateway
 cd backend/gateway && npm install && npm run dev
@@ -216,6 +230,7 @@ cd backend/services/auth && npm install && npm run dev
 cd backend/services/project && npm install && npm run dev
 cd backend/services/file && npm install && npm run dev
 cd backend/services/ai && npm install && npm run dev
+cd backend/services/terminal && npm install && npm run dev
 
 # Run Frontend
 cd frontend && npm install && npm run dev
@@ -254,7 +269,8 @@ All requests route through the Gateway on port `8000`:
 ## 🗺️ Roadmap
 
 - [x] **AI Assistant Service**: LangGraph agent powered by OpenRouter LLM, integrated with File Service IPC and SSE streaming.
-- [ ] **Interactive Terminal & Execution Service**: Sandboxed code execution in isolated Docker containers via WebSockets and `node-pty`.
+- [x] **Interactive Terminal Service**: Live project-synced shell via `@xterm/xterm`, `socket.io`, and `node-pty` (`:8005`).
+- [ ] **Dockerized Terminal Sandboxing**: Isolated per-session Docker containers for untrusted code execution.
 - [ ] **Real-time Collaboration**: Multi-cursor editing using CRDTs / Operational Transformation over WebSockets.
 - [ ] **Package Manager Integration**: In-browser dependency installation and bundling.
 

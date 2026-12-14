@@ -21,6 +21,7 @@ function ProjectPage() {
     const dispatch = useDispatch();
 
     const { currentProject } = useSelector((state) => state.project);
+    const userData = useSelector((state) => state.user?.userData);
 
     const [loading, setLoading] = useState(false);
     const [activePanel, setActivePanel] = useState("explorer");
@@ -35,6 +36,7 @@ function ProjectPage() {
     const [saving, setSaving] = useState(false);
     const [saveStatus, setSaveStatus] = useState("");
     const [treeRefreshKey, setTreeRefreshKey] = useState(0);
+    const [terminalSyncKey, setTerminalSyncKey] = useState(0);
     const seededProjectRef = useRef(null);
     const openTabsRef = useRef([]);
 
@@ -171,6 +173,7 @@ function ProjectPage() {
                 throw new Error("Save failed");
             }
             setSaveStatus("Saved");
+            setTerminalSyncKey((prev) => prev + 1);
             setTimeout(() => setSaveStatus(""), 2000);
         } catch (error) {
             console.error("Save file error:", error);
@@ -183,6 +186,7 @@ function ProjectPage() {
     const handleAiFileMutation = ({ event, file, folder }) => {
         console.log(`[Workspace] AI mutation (${event}):`, file || folder);
         setTreeRefreshKey((prev) => prev + 1);
+        setTerminalSyncKey((prev) => prev + 1);
 
         if (event === "file_created" && file?._id) {
             setOpenTabs((prev) => {
@@ -243,6 +247,7 @@ function ProjectPage() {
                             selectedFile={activeFile}
                             onSelectFile={handleSelectFile}
                             onDeleteFile={(deletedId) => handleCloseTab(null, deletedId)}
+                            onTreeChange={() => setTerminalSyncKey((prev) => prev + 1)}
                             refreshKey={treeRefreshKey}
                         />
                     </div>
@@ -341,7 +346,13 @@ function ProjectPage() {
 
                     {/* D. Bottom Terminal Panel */}
                     {showTerminal && (
-                        <BottomPanel onClose={() => setShowTerminal(false)} />
+                        <BottomPanel
+                            projectId={id}
+                            userId={userData?._id}
+                            syncSignal={terminalSyncKey}
+                            onFsChange={() => setTreeRefreshKey((prev) => prev + 1)}
+                            onClose={() => setShowTerminal(false)}
+                        />
                     )}
                 </main>
 

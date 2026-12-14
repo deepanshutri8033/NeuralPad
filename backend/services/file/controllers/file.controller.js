@@ -7,6 +7,7 @@ export const createRootFolder = async (req, res) => {
         const userId = req.headers["x-user-id"];
 
         if (!userId) {
+
             return res.status(401).json({
                 message: "UserId is required"
             });

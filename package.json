@@ -10,6 +10,7 @@
     "dev:project": "npm --prefix backend/services/project run dev",
     "dev:file": "npm --prefix backend/services/file run dev",
     "dev:ai": "npm --prefix backend/services/ai run dev",
+    "dev:terminal": "npm --prefix backend/services/terminal run dev",
     "dev:frontend": "npm --prefix frontend run dev"
   }
 }

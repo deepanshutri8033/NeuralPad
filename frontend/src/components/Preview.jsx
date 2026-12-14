@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { RefreshCw, ExternalLink, Globe, FileCode2 } from "lucide-react";
 import { getTree } from "../features/file";
 
 const flattenTree = (nodes = [], parentPath = "") => {
@@ -35,9 +36,19 @@ const findMatchingFile = (ref, files) => {
     );
 };
 
+const isModuleProject = (files) =>
+    files.some(
+        (f) =>
+            f.name === "package.json" ||
+            f.name?.toLowerCase().endsWith(".jsx") ||
+            f.name?.toLowerCase().endsWith(".tsx")
+    );
+
 const buildHtmlPreview = (files, activeFile) => {
     const htmlFile =
-        (activeFile?.name?.toLowerCase().endsWith(".html") ? files.find((f) => f._id === activeFile._id) || activeFile : null) ||
+        (activeFile?.name?.toLowerCase().endsWith(".html")
+            ? files.find((f) => f._id === activeFile._id) || activeFile
+            : null) ||
         files.find((f) => f.path.toLowerCase() === "index.html") ||
         files.find((f) => f.name.toLowerCase() === "index.html") ||
         files.find((f) => f.name?.toLowerCase().endsWith(".html"));
@@ -84,8 +95,12 @@ const buildHtmlPreview = (files, activeFile) => {
     return html;
 };
 
-function Preview({ projectId, openTabs = [], activeFile = null, refreshKey = 0, content = "" }) {
+function Preview({ projectId, openTabs = [], activeFile = null, refreshKey = 0 }) {
     const [treeFiles, setTreeFiles] = useState([]);
+    const [mode, setMode] = useState("static"); // "static" | "server"
+    const [serverUrl, setServerUrl] = useState("http://localhost:5174");
+    const [activeServerUrl, setActiveServerUrl] = useState("http://localhost:5174");
+    const [reloadKey, setReloadKey] = useState(0);
 
     useEffect(() => {
         if (!projectId) return;
@@ -122,6 +137,8 @@ function Preview({ projectId, openTabs = [], activeFile = null, refreshKey = 0, 
         return Array.from(byId.values());
     }, [treeFiles, openTabs]);
 
+    const hasBundlerProject = useMemo(() => isModuleProject(mergedFiles), [mergedFiles]);
+
     const srcDoc = useMemo(() => {
         if (mergedFiles.length > 0) {
             const bundled = buildHtmlPreview(mergedFiles, activeFile);
@@ -130,28 +147,145 @@ function Preview({ projectId, openTabs = [], activeFile = null, refreshKey = 0, 
         if (activeFile?.name?.toLowerCase().endsWith(".html")) {
             return activeFile.content || "";
         }
-        return content || "";
-    }, [mergedFiles, activeFile, content]);
+        return "";
+    }, [mergedFiles, activeFile]);
 
-    if (!srcDoc) {
-        return (
-            <div className="flex h-full min-h-[250px] flex-col items-center justify-center bg-[#0b0b0d] px-4 text-center text-zinc-400 sm:min-h-[350px]">
-                <p className="text-sm font-medium text-zinc-300">No preview available</p>
-                <p className="mt-1 text-xs text-zinc-500">
-                    Create an <code className="text-sky-400">index.html</code> file to see a live preview.
-                </p>
-            </div>
-        );
-    }
+    const handleServerSubmit = (e) => {
+        e.preventDefault();
+        const trimmed = serverUrl.trim();
+        if (!trimmed) return;
+        const normalized = /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
+        setServerUrl(normalized);
+        setActiveServerUrl(normalized);
+        setReloadKey((k) => k + 1);
+    };
 
     return (
-        <div className="h-full min-h-[250px] overflow-auto bg-white text-slate-900 sm:min-h-[350px]">
-            <iframe
-                title="Project preview"
-                srcDoc={srcDoc}
-                sandbox="allow-scripts allow-forms allow-modals allow-popups"
-                className="h-full min-h-[250px] w-full border-0 sm:min-h-[350px]"
-            />
+        <div className="flex h-full flex-col bg-[#0b0b0d]">
+            {/* Preview Toolbar */}
+            <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#111113] px-3 text-xs">
+                <div className="flex items-center gap-1 rounded-md bg-white/[0.04] p-0.5">
+                    <button
+                        type="button"
+                        onClick={() => setMode("static")}
+                        className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition ${mode === "static"
+                                ? "bg-sky-500/20 text-sky-300"
+                                : "text-zinc-400 hover:text-zinc-200"
+                            }`}
+                    >
+                        <FileCode2 size={12} />
+                        <span>Static</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setMode("server")}
+                        className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition ${mode === "server"
+                                ? "bg-sky-500/20 text-sky-300"
+                                : "text-zinc-400 hover:text-zinc-200"
+                            }`}
+                    >
+                        <Globe size={12} />
+                        <span>Dev Server</span>
+                    </button>
+                </div>
+
+                {mode === "server" ? (
+                    <form onSubmit={handleServerSubmit} className="flex flex-1 items-center gap-1.5 max-w-md">
+                        <input
+                            type="text"
+                            value={serverUrl}
+                            onChange={(e) => setServerUrl(e.target.value)}
+                            placeholder="http://localhost:5174"
+                            className="h-6 flex-1 rounded border border-white/[0.1] bg-[#0c0c0e] px-2 font-mono text-[11px] text-zinc-200 outline-none focus:border-sky-500/60"
+                        />
+                        <button
+                            type="submit"
+                            title="Load URL"
+                            className="rounded bg-white/[0.06] px-2 py-1 text-[11px] text-zinc-200 hover:bg-white/[0.12] transition"
+                        >
+                            Go
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setReloadKey((k) => k + 1)}
+                            title="Refresh Preview"
+                            className="rounded p-1 text-zinc-400 hover:bg-white/10 hover:text-white transition"
+                        >
+                            <RefreshCw size={12} />
+                        </button>
+                        <a
+                            href={activeServerUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            title="Open in browser tab"
+                            className="rounded p-1 text-zinc-400 hover:bg-white/10 hover:text-white transition"
+                        >
+                            <ExternalLink size={12} />
+                        </a>
+                    </form>
+                ) : (
+                    <button
+                        type="button"
+                        onClick={() => setReloadKey((k) => k + 1)}
+                        title="Refresh Static Preview"
+                        className="flex items-center gap-1 rounded p-1 text-zinc-400 hover:bg-white/10 hover:text-white transition"
+                    >
+                        <RefreshCw size={12} />
+                    </button>
+                )}
+            </div>
+
+            {/* Info banner when viewing a React/Vite project in Static mode */}
+            {mode === "static" && hasBundlerProject && (
+                <div className="flex items-center justify-between gap-2 border-b border-amber-500/20 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-200">
+                    <span>
+                        React/Vite projects need a dev server (<code className="text-amber-100">npm run dev</code> in Terminal) to compile JSX & imports.
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() => setMode("server")}
+                        className="shrink-0 rounded bg-amber-500/20 px-2 py-0.5 font-medium text-amber-100 hover:bg-amber-500/30 transition"
+                    >
+                        Switch to Dev Server
+                    </button>
+                </div>
+            )}
+
+            {/* Preview Body */}
+            <div className="min-h-0 flex-1 overflow-auto bg-white text-slate-900">
+                {mode === "server" ? (
+                    <iframe
+                        key={`${activeServerUrl}-${reloadKey}`}
+                        title="Dev server preview"
+                        src={activeServerUrl}
+                        sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups"
+                        className="h-full w-full border-0"
+                    />
+                ) : !srcDoc ? (
+                    <div className="flex h-full flex-col items-center justify-center bg-[#0b0b0d] px-4 text-center text-zinc-400">
+                        <p className="text-sm font-medium text-zinc-300">No static preview available</p>
+                        <p className="mt-1 text-xs text-zinc-500">
+                            Create an <code className="text-sky-400">index.html</code> file for static preview, or switch to{" "}
+                            <button
+                                type="button"
+                                onClick={() => setMode("server")}
+                                className="text-sky-400 underline hover:text-sky-300"
+                            >
+                                Dev Server
+                            </button>{" "}
+                            mode for React/Vite projects.
+                        </p>
+                    </div>
+                ) : (
+                    <iframe
+                        key={`static-${reloadKey}`}
+                        title="Project preview"
+                        srcDoc={srcDoc}
+                        sandbox="allow-scripts allow-forms allow-modals allow-popups"
+                        className="h-full w-full border-0"
+                    />
+                )}
+            </div>
         </div>
     );
 }

@@ -23,7 +23,10 @@ Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd '$root\backend
 # 5. AI Service (Port 8004)
 Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd '$root\backend\services\ai'; Write-Host '--- AI Service (:8004) ---' -ForegroundColor Green; npm run dev"
 
-# 6. Frontend (Port 5173)
+# 6. Terminal Service (Port 8005)
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd '$root\backend\services\terminal'; Write-Host '--- Terminal Service (:8005) ---' -ForegroundColor Green; npm run dev"
+
+# 7. Frontend (Port 5173)
 Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd '$root\frontend'; Write-Host '--- Frontend (:5173) ---' -ForegroundColor Green; npm run dev"
 
 Write-Host "`nAll services launched in separate windows!" -ForegroundColor Green

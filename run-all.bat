@@ -22,8 +22,11 @@ start "NeuralPad - 4. File Service (:8003)" cmd /k "cd /d %~dp0backend\services\
 :: 5. AI Service (Port 8004)
 start "NeuralPad - 5. AI Service (:8004)" cmd /k "cd /d %~dp0backend\services\ai && npm run dev"
 
-:: 6. Frontend (Port 5173)
-start "NeuralPad - 6. Frontend (:5173)" cmd /k "cd /d %~dp0frontend && npm run dev"
+:: 6. Terminal Service (Port 8005)
+start "NeuralPad - 6. Terminal Service (:8005)" cmd /k "cd /d %~dp0backend\services\terminal && npm run dev"
+
+:: 7. Frontend (Port 5173)
+start "NeuralPad - 7. Frontend (:5173)" cmd /k "cd /d %~dp0frontend && npm run dev"
 
 echo.
 echo [OK] All services launched in separate windows!

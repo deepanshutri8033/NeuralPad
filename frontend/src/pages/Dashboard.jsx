@@ -232,9 +232,6 @@ function Dashboard() {
                     )
                 );
             }
-
-            // Keep the selected project synchronized.
-            const currentProject = useSelectorUnavailable;
         } catch (error) {
             console.log("Star error:", error);
         }

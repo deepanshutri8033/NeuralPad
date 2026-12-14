@@ -13,8 +13,9 @@
 | **Project Service**| `8002` | `backend/services/project`| MongoDB (`/project`), Redis | Project CRUD, `projects-${userId}` and `starred-${userId}` cache-aside (TTL 24h), cache invalidation on mutations. |
 | **File Service** | `8003` | `backend/services/file` | MongoDB (`/file`) | Adjacency list file/folder model, $O(N)$ linear `buildTree` utility, root (`parentId: null`) and nested creation, cascading soft deletes (`isDeleted: true`). |
 | **AI Service** | `8004` | `backend/services/ai` | MongoDB (`/auth`), LangGraph, OpenRouter | AI Agent service (`deepseek/deepseek-chat`), LangGraph agent (`graph/graph.js`), LangChain tools (`graph/tools.js`), SSE streaming `POST /chat`, File Service IPC via `utils/fetchFileApis.js`. |
-| **Redis** | `6379` | `backend/shared` | In-memory | Session store (`session-${sessionId}`), Project caching. Supports Docker (`docker compose up -d`) or built-in zero-docker fallback (`backend/shared/redis/local-server.js`). |
-| **Frontend** | `5173` | `frontend` | Vite, React 19, Tailwind v4 | Monaco Editor (`vs-dark`), multi-tab file management, VertexAI chat panel (`fetch` `ReadableStream` SSE client), interactive terminal drawer, recursive file explorer with inline file/folder creation and deletion, sandboxed iframe preview. |
+| **Terminal Service** | `8005` | `backend/services/terminal` | `node-pty`, `socket.io`, File Service IPC | Spawns per-socket PTY shells (`powershell.exe`/`bash`) inside `os.tmpdir()/vertex-ai/<projectId>` after syncing project files from File Service (`:8003`). |
+| **Redis** | `6379` | `backend/shared` | In-memory | Session store (`session-${sessionId}`), Project caching. Supports Docker (`docker compose up -d`) or built-in zero-docker fallback (`backend/shared/redis/local-server.js`, in-memory `Map` supporting `PING`/`SET`/`GET`/`DEL`/`INFO`/`COMMAND`/`QUIT`, without TTL expiry). |
+| **Frontend** | `5173` | `frontend` | Vite, React 19, Tailwind v4 | Monaco Editor (`vs-dark`), multi-tab file management, VertexAI chat panel (`fetch` `ReadableStream` SSE client), interactive xterm.js terminal drawer, recursive file explorer with inline file/folder creation and deletion, sandboxed iframe preview. |
 
 ---
 
@@ -41,10 +42,11 @@ Client (Firebase Popup) -> ID Token -> Gateway (:8000/api/auth/login)
 ## 3. Database Schema Blueprint
 
 ### A. Auth Service (`backend/services/auth/models/user.model.js`)
-* `firebaseUid` (String, required, unique)
-* `name` (String, required)
-* `email` (String, required)
-* `avatar` (String)
+* `firebaseUid` (String, required, unique, trim)
+* `name` (String, required, trim)
+* `email` (String, required, unique, trim, lowercase)
+* `avatar` (String, default: `""`)
+* `timestamps: true`
 
 ### B. Project Service (`backend/services/project/models/project.model.js`)
 * `owner` (ObjectId, ref: User, required)
@@ -116,7 +118,7 @@ Client (Firebase Popup) -> ID Token -> Gateway (:8000/api/auth/login)
 
 * **State Management (`frontend/src/redux/`)**:
   * `userSlice`: Stores `userData` (`_id`, `name`, `email`, `avatar`).
-  * `projectSlice`: Stores `projects`, `currentProject`, `starredProjects`.
+  * `projectSlice`: Stores `projects` and `currentProject` (`starredProjects` is managed as local `useState` in `Dashboard.jsx`).
 * **Key Components (`frontend/src/components/`)**:
   * `TopBar.jsx`: VertexAI header brand, project title, segmented `</> Editor` / `👁 Preview` pill switcher, AI chat toggle.
   * `ActivityBar.jsx`: Left navigation icon bar with cyan active brackets (Explorer, VertexAI Chat, Terminal, Settings).
@@ -124,8 +126,8 @@ Client (Firebase Popup) -> ID Token -> Gateway (:8000/api/auth/login)
   * `FileBadge.jsx`: Language badges (HTML, CSS, JS, TS, JSON).
   * `Editor.jsx`: Monaco Editor component (`vs-dark`, auto-layout, multi-language syntax).
   * `ProjectPage.jsx`: Multi-tab system with purple active bottom line (`#8b5cf6`), action bar with cyan Save button (`#0284c7`), keeps newly created projects empty (no starter auto-seeding), passes `projectId={id}` and `onFileMutation` to `AiChat`, and syncs Explorer + open tabs in real time.
-  * `BottomPanel.jsx`: Collapsible bottom terminal with interactive `user@neuralpad:~$ ` prompt (client-side simulation).
-  * `AiChat.jsx`: Right-side VertexAI assistant chat drawer connected to `POST /api/ai/chat` via `fetch` SSE streaming, rendering animated `ToolBadge` pills (`file_created`, `file_updated`, `file_deleted`, `folder_created`) via `motion/react` `AnimatePresence`.
+  * `BottomPanel.jsx` & `Terminal.jsx`: Collapsible bottom terminal drawer powered by `@xterm/xterm`, `@xterm/addon-fit`, and `socket.io-client` connected directly to `VITE_TERMINAL_SERVICE_URL` (`:8005`).
+  * `AiChat.jsx`: Right-side VertexAI assistant chat drawer connected to `POST /api/ai/chat` via `fetch` SSE streaming, handling live `onEvent` updates (`message` streams into the active assistant bubble; `file_created`, `file_updated`, `file_deleted`, `folder_created` render animated `ToolBadge` pills via `motion/react` `AnimatePresence` and are excluded from API `history`).
   * `Preview.jsx`: Isolated sandboxed `<iframe>` (`sandbox="allow-scripts allow-forms allow-modals allow-popups"`, without `allow-same-origin`) that bundles project `.html`, `.css`, and `.js` files from `getTree(projectId)` + unsaved `openTabs` edits into `srcDoc` by inlining `<link rel="stylesheet">` and `<script src="...">` references.
 
 ---
@@ -143,8 +145,10 @@ Client (Firebase Popup) -> ID Token -> Gateway (:8000/api/auth/login)
    * `express-http-proxy` mounted at `/api/file` or `/api/ai` strips the mount prefix, forwarding the remainder to the microservice root `/`.
    * Keep `X-Accel-Buffering: no` and `Cache-Control: no-cache, no-transform` on SSE endpoints so proxies don't buffer streamed events until completion.
 5. **Auth Logout Method**:
-   * `backend/services/auth/routes/auth.route.js` currently registers `GET /logout`, whereas `frontend/src/features/logout.js` sends `POST /api/auth/logout` — keep both aligned if modifying logout.
-6. **MongoDB Atlas IP Whitelist**:
+   * `backend/services/auth/routes/auth.route.js` registers both `GET /logout` and `POST /logout` to match `frontend/src/features/logout.js` (`POST /api/auth/logout`).
+6. **Known Quirks**:
+   * `backend/services/project/controllers/project.controller.js` looks up `getProjectById`, `toggleStar`, and `deleteProject` by `_id` without an `owner: userId` filter.
+7. **MongoDB Atlas IP Whitelist**:
    * Auth, Project, File, and AI services fail on startup (`MongooseServerSelectionError` / `ReplicaSetNoPrimary`) if the current public IP is not whitelisted in MongoDB Atlas Network Access or if the free-tier cluster is paused.
-7. **Running All Services Locally**:
+8. **Running All Services Locally**:
    * Use `run-all.bat` (or `run-all.ps1`) from workspace root to launch Redis, Gateway (:8000), Auth (:8001), Project (:8002), File (:8003), AI (:8004), and Frontend (:5173).

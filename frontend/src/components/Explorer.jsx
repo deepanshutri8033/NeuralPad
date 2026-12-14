@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, Folder as FolderIcon, RefreshCw, FilePlus, F
 import { getTree, createFolder, createFile, deleteFile } from "../features/file";
 import FileBadge from "./FileBadge";
 
-function Explorer({ projectId, selectedFile, onSelectFile, onDeleteFile, refreshKey = 0 }) {
+function Explorer({ projectId, selectedFile, onSelectFile, onDeleteFile, onTreeChange, refreshKey = 0 }) {
     const [tree, setTree] = useState([]);
     const [loading, setLoading] = useState(false);
     const [expanded, setExpanded] = useState({});
@@ -131,6 +131,7 @@ function Explorer({ projectId, selectedFile, onSelectFile, onDeleteFile, refresh
             setCreationState(null);
             setNewItemName("");
             await loadTree();
+            onTreeChange?.();
         }
     };
 
@@ -144,6 +145,7 @@ function Explorer({ projectId, selectedFile, onSelectFile, onDeleteFile, refresh
                 onDeleteFile(itemToDelete._id);
             }
             await loadTree();
+            onTreeChange?.();
         } catch (error) {
             console.error("Delete error:", error);
         } finally {

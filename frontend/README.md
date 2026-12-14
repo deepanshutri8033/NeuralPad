@@ -1,16 +1,35 @@
-# React + Vite
+# NeuralPad Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19 + Vite web IDE client for **NeuralPad**, styled with Tailwind CSS v4 and powered by Monaco Editor, Redux Toolkit, Firebase Authentication, and an SSE-streaming AI Chat panel.
 
-Currently, two official plugins are available:
+## Key Modules (`src/`)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **`pages/`**
+  - `Dashboard.jsx` — Google OAuth sign-in, recent/starred project listings, project creation/deletion.
+  - `ProjectPage.jsx` — Full IDE workspace with multi-tab editor, `Save` action bar, live Explorer/tab synchronization, sandboxed preview, terminal drawer, and AI chat drawer.
+- **`components/`**
+  - `Explorer.jsx` & `FileBadge.jsx` — Recursive file/folder tree with inline root & subfolder creation, language badges, and delete confirmation modal.
+  - `Editor.jsx` — `@monaco-editor/react` (`vs-dark`) code editor.
+  - `Preview.jsx` — Sandboxed `<iframe>` (`allow-scripts allow-forms allow-modals allow-popups`, without `allow-same-origin`) that bundles project HTML, CSS, and JS files (including unsaved editor edits) into `srcDoc`.
+  - `AiChat.jsx` — VertexAI Chat drawer streaming `POST /api/ai/chat` via `fetch` `ReadableStream`, rendering animated `ToolBadge` pills (`motion/react`) and live assistant replies.
+  - `Terminal.jsx` & `BottomPanel.jsx` — Interactive `@xterm/xterm` + `@xterm/addon-fit` terminal connected via `socket.io-client` to the Terminal Service (`:8005`) with live resize and connection status.
+  - `TopBar.jsx`, `ActivityBar.jsx`, `NavBar.jsx`, `SideBar.jsx`, `ProjectCard.jsx`, `CreateProjectModel.jsx`.
+- **`redux/`** — `store.js`, `userSlice.js`, `projectSlice.js`.
+- **`features/`** & **`utils/`** — Axios client (`withCredentials: true`) and API wrappers (`login.js`, `logout.js`, `me.js`, `project.js`, `file.js`).
 
-## React Compiler
+## Environment Variables (`frontend/.env`)
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```env
+VITE_FIREBASE_API_KEY=your_firebase_web_api_key
+VITE_SERVER_URL=http://localhost:8000
+VITE_TERMINAL_SERVICE_URL=http://localhost:8005
+```
 
-## Expanding the ESLint configuration
+## Scripts
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```bash
+npm install
+npm run dev      # Start Vite dev server on http://localhost:5173
+npm run build    # Production build into dist/
+npm run lint     # Run ESLint
+```
